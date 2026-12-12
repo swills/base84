@@ -34,6 +34,13 @@ tasks:
     vars:
       VERSION:
         sh: printf '%s' "${VERSION:-$(git describe --tags --always --dirty 2>/dev/null || printf devel)}"
+    sources:
+      - '**/*.go'
+      - go.mod
+    generates:
+      - base84
+    status:
+      - test -x ./base84 && test "$(./base84 --version)" = "base84 {{.VERSION}}"
     cmds:
       - go build -ldflags "-s -w -X main.version={{.VERSION}}" -o base84 ./cmd/base84
 

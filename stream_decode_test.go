@@ -158,13 +158,12 @@ func TestNewDecoderReadBoundaries(t *testing.T) {
 		t.Fatalf("Read(nil) = %d, %v, want 0, nil", written, err)
 	}
 
-	var decoded bytes.Buffer
-
+	decoded := make([]byte, 0, len(payload))
 	buffer := make([]byte, 1)
 
 	for {
 		written, err = stream.Read(buffer)
-		decoded.Write(buffer[:written])
+		decoded = append(decoded, buffer[:written]...)
 
 		if err != nil {
 			break
@@ -175,8 +174,8 @@ func TestNewDecoderReadBoundaries(t *testing.T) {
 		t.Fatalf("terminal error = %v, want %v", err, io.EOF)
 	}
 
-	if !bytes.Equal(decoded.Bytes(), payload) {
-		t.Errorf("decoded = %q, want %q", decoded.Bytes(), payload)
+	if !bytes.Equal(decoded, payload) {
+		t.Errorf("decoded = %q, want %q", decoded, payload)
 	}
 }
 

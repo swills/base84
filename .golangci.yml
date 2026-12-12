@@ -108,11 +108,6 @@ linters:
           - musttag
           - wrapcheck
   settings:
-    custom:
-      find-any:
-        path: ../go-find-any/go-find-any.so
-      slop-metrics:
-        path: ../go-slop-metrics/go-slop-metrics.so
     nolintlint:
       require-explanation: true
       require-specific: true

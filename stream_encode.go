@@ -72,6 +72,7 @@ func (stream *encoder) Write(source []byte) (int, error) {
 	return len(source), nil
 }
 
+// Close flushes the final partial group without closing the underlying writer.
 func (stream *encoder) Close() error {
 	if stream.closed {
 		return stream.err

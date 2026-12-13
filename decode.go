@@ -62,22 +62,22 @@ func (encoding *Encoding) decodeTo(writer *byteWriter, encoded []byte) error {
 		accumulator |= value << pendingBits
 		pendingBits += finalBits
 
-		for pendingBits >= 8 {
-			byteCount := int(pendingBits / 8)
+		for pendingBits >= bitsPerByte {
+			byteCount := int(pendingBits / bitsPerByte)
 			if byteCount == 3 && writer.write3(accumulator) ||
 				byteCount == 4 && writer.write4(accumulator) {
-				accumulator >>= byteCount * 8
-				pendingBits -= uint(byteCount * 8)
+				accumulator >>= byteCount * bitsPerByte
+				pendingBits -= uint(byteCount * bitsPerByte)
 
 				continue
 			}
 
-			if !writer.writeByte(byte(accumulator & 0xff)) {
+			if !writer.writeByte(byte(accumulator & byteMask)) {
 				return ErrNoSpaceLeft
 			}
 
-			accumulator >>= 8
-			pendingBits -= 8
+			accumulator >>= bitsPerByte
+			pendingBits -= bitsPerByte
 		}
 	}
 
@@ -112,22 +112,22 @@ func (encoding *Encoding) decodeTail(
 }
 
 func writeDecodedBytes(writer *byteWriter, accumulator *uint64, pendingBits *uint) error {
-	for *pendingBits >= 8 {
-		byteCount := int(*pendingBits / 8)
+	for *pendingBits >= bitsPerByte {
+		byteCount := int(*pendingBits / bitsPerByte)
 		if byteCount == 3 && writer.write3(*accumulator) ||
 			byteCount == 4 && writer.write4(*accumulator) {
-			*accumulator >>= byteCount * 8
-			*pendingBits -= uint(byteCount * 8)
+			*accumulator >>= byteCount * bitsPerByte
+			*pendingBits -= uint(byteCount * bitsPerByte)
 
 			continue
 		}
 
-		if !writer.writeByte(byte(*accumulator & 0xff)) {
+		if !writer.writeByte(byte(*accumulator & byteMask)) {
 			return ErrNoSpaceLeft
 		}
 
-		*accumulator >>= 8
-		*pendingBits -= 8
+		*accumulator >>= bitsPerByte
+		*pendingBits -= bitsPerByte
 	}
 
 	return nil
@@ -135,7 +135,7 @@ func writeDecodedBytes(writer *byteWriter, accumulator *uint64, pendingBits *uin
 
 func validateFinalGroup(encoded []byte, accumulator uint64, finalBits, pendingBits uint) error {
 	if len(encoded) > 0 && len(encoded)%groupCharacters == 0 &&
-		(accumulator != 0 || finalBits-pendingBits <= 25) {
+		(accumulator != 0 || finalBits-pendingBits <= fourDigitBits) {
 		return fmt.Errorf("final group: %w", ErrInvalidPadding)
 	}
 
@@ -143,30 +143,34 @@ func validateFinalGroup(encoded []byte, accumulator uint64, finalBits, pendingBi
 }
 
 func (writer *byteWriter) write3(value uint64) bool {
-	if len(writer.destination)-writer.written < 3 {
+	const width = 3
+
+	if len(writer.destination)-writer.written < width {
 		return false
 	}
 
 	output := writer.destination[writer.written:]
-	output[0] = byte(value & 0xff)
-	output[1] = byte((value >> 8) & 0xff)
-	output[2] = byte((value >> 16) & 0xff)
-	writer.written += 3
+	output[0] = byte(value & byteMask)
+	output[1] = byte((value >> bitsPerByte) & byteMask)
+	output[2] = byte((value >> wordBits) & byteMask)
+	writer.written += width
 
 	return true
 }
 
 func (writer *byteWriter) write4(value uint64) bool {
-	if len(writer.destination)-writer.written < 4 {
+	const width = 4
+
+	if len(writer.destination)-writer.written < width {
 		return false
 	}
 
 	output := writer.destination[writer.written:]
-	output[0] = byte(value & 0xff)
-	output[1] = byte((value >> 8) & 0xff)
-	output[2] = byte((value >> 16) & 0xff)
-	output[3] = byte((value >> 24) & 0xff)
-	writer.written += 4
+	output[0] = byte(value & byteMask)
+	output[1] = byte((value >> bitsPerByte) & byteMask)
+	output[2] = byte((value >> wordBits) & byteMask)
+	output[3] = byte((value >> tripleBits) & byteMask)
+	writer.written += width
 
 	return true
 }
@@ -182,8 +186,14 @@ func (encoding *Encoding) readChunk(chunk []byte, offset int) (uint64, error) {
 		digit4 := encoding.inverse[chunk[4]]
 
 		if digit0|digit1|digit2|digit3|digit4 != invalidDigit {
-			value := uint32(digit0) + uint32(digit1)*84 + uint32(digit2)*7056 +
-				uint32(digit3)*592704 + uint32(digit4)*49787136
+			const (
+				place2 = alphabetSize * alphabetSize
+				place3 = place2 * alphabetSize
+				place4 = place3 * alphabetSize
+			)
+
+			value := uint32(digit0) + uint32(digit1)*alphabetSize + uint32(digit2)*place2 +
+				uint32(digit3)*place3 + uint32(digit4)*place4
 
 			return uint64(value), nil
 		}

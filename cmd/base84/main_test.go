@@ -8,16 +8,19 @@ import (
 	"testing"
 )
 
+var errTestStdinWasRead = errors.New("stdin was read")
+var errTestStdoutWriteFailed = errors.New("stdout write failed")
+
 type unreadableReader struct{}
 
 func (unreadableReader) Read([]byte) (int, error) {
-	return 0, errors.New("stdin was read")
+	return 0, errTestStdinWasRead
 }
 
 type failingVersionWriter struct{}
 
 func (failingVersionWriter) Write([]byte) (int, error) {
-	return 0, errors.New("stdout write failed")
+	return 0, errTestStdoutWriteFailed
 }
 
 type shortVersionWriter struct{}
@@ -27,6 +30,8 @@ func (shortVersionWriter) Write(buffer []byte) (int, error) {
 }
 
 func TestWriteVersionReportsShortWrite(t *testing.T) {
+	t.Parallel()
+
 	err := writeVersion(shortVersionWriter{})
 
 	if !errors.Is(err, io.ErrShortWrite) {
@@ -35,6 +40,8 @@ func TestWriteVersionReportsShortWrite(t *testing.T) {
 }
 
 func TestRunVersionUsesDefaultVersionWithoutReadingStdin(t *testing.T) {
+	t.Parallel()
+
 	var stdout, stderr bytes.Buffer
 
 	code := run([]string{"-version"}, unreadableReader{}, &stdout, &stderr)
@@ -52,6 +59,7 @@ func TestRunVersionUsesDefaultVersionWithoutReadingStdin(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // This test temporarily replaces the link-time version.
 func TestRunVersionUsesInjectedVersion(t *testing.T) {
 	originalVersion := version
 	version = "1.2.3"
@@ -72,6 +80,8 @@ func TestRunVersionUsesInjectedVersion(t *testing.T) {
 }
 
 func TestRunVersionReportsOutputFailure(t *testing.T) {
+	t.Parallel()
+
 	var stderr bytes.Buffer
 
 	code := run([]string{"-version"}, strings.NewReader("unused"), failingVersionWriter{}, &stderr)
@@ -86,20 +96,24 @@ func TestRunVersionReportsOutputFailure(t *testing.T) {
 }
 
 func TestRunEncode(t *testing.T) {
+	t.Parallel()
+
 	var stdout, stderr bytes.Buffer
 
-	code := run(nil, strings.NewReader("Hello, World!"), &stdout, &stderr)
+	code := run(nil, strings.NewReader(helloPlaintext), &stdout, &stderr)
 
 	if code != 0 {
 		t.Fatalf("run(encode) returned %d, want 0; stderr = %q", code, stderr.String())
 	}
 
-	if got, want := stdout.String(), "s@Etk'#Qedrxz+hhA\n"; got != want {
+	if got, want := stdout.String(), helloEncodedLine; got != want {
 		t.Errorf("encode output = %q, want %q", got, want)
 	}
 }
 
 func TestRunDecode(t *testing.T) {
+	t.Parallel()
+
 	var stdout, stderr bytes.Buffer
 
 	code := run([]string{"-d"}, strings.NewReader("AYy4A"), &stdout, &stderr)
@@ -114,6 +128,8 @@ func TestRunDecode(t *testing.T) {
 }
 
 func TestRunTransformError(t *testing.T) {
+	t.Parallel()
+
 	var stdout, stderr bytes.Buffer
 
 	code := run([]string{"-d"}, strings.NewReader("AA/"), &stdout, &stderr)
@@ -128,6 +144,8 @@ func TestRunTransformError(t *testing.T) {
 }
 
 func TestRunFlagParseError(t *testing.T) {
+	t.Parallel()
+
 	var stdout, stderr bytes.Buffer
 
 	code := run([]string{"-unknown"}, strings.NewReader("unused"), &stdout, &stderr)
@@ -142,14 +160,16 @@ func TestRunFlagParseError(t *testing.T) {
 }
 
 func TestRunUsageErrorsDoNotReadInput(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name string
 		args []string
 	}{
 		{name: "mixed short aliases", args: []string{"-e", "-d"}},
-		{name: "mixed long aliases", args: []string{"--encode", "--decode"}},
-		{name: "short encode long decode", args: []string{"-e", "--decode"}},
-		{name: "long encode short decode", args: []string{"--encode", "-d"}},
+		{name: "mixed long aliases", args: []string{encodeOption, decodeOption}},
+		{name: "short encode long decode", args: []string{"-e", decodeOption}},
+		{name: "long encode short decode", args: []string{encodeOption, "-d"}},
 		{name: "negative short wrap", args: []string{"-w", "-1"}},
 		{name: "negative long wrap", args: []string{"--wrap", "-2"}},
 		{name: "negative attached wrap", args: []string{"-w-1"}},
@@ -157,12 +177,14 @@ func TestRunUsageErrorsDoNotReadInput(t *testing.T) {
 		{name: "missing clustered wrap", args: []string{"-iw"}},
 		{name: "malformed attached wrap", args: []string{"-wnope"}},
 		{name: "conflicting cluster", args: []string{"-ed"}},
-		{name: "unknown option after operand", args: []string{"input", "-unknown"}},
+		{name: "unknown option after operand", args: []string{inputName, "-unknown"}},
 		{name: "too many operands", args: []string{"one", "two", "three"}},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			var stdout, stderr bytes.Buffer
 
 			code := run(test.args, unreadableReader{}, &stdout, &stderr)
@@ -183,6 +205,8 @@ func TestRunUsageErrorsDoNotReadInput(t *testing.T) {
 }
 
 func TestRunVersionShortCircuitsOperandHandling(t *testing.T) {
+	t.Parallel()
+
 	var stdout, stderr bytes.Buffer
 
 	code := run(

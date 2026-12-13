@@ -7,43 +7,52 @@ import (
 	"testing"
 )
 
-var authoritativeVectors = []struct {
+type knownVector struct {
 	name    string
 	encoded string
 	decoded []byte
-}{
-	{name: "empty", decoded: []byte{}, encoded: ""},
-	{name: "M", decoded: []byte("M"), encoded: "]A"},
-	{name: "Ma", decoded: []byte("Ma"), encoded: "tsD"},
-	{name: "Man", decoded: []byte("Man"), encoded: "pRRM"},
-	{name: "Man space", decoded: []byte("Man "), encoded: ";dA^K"},
-	{name: "Hello World", decoded: []byte("Hello, World!"), encoded: "s@Etk'#Qedrxz+hhA"},
-	{name: "one zero", decoded: []byte{0x00}, encoded: "AA"},
-	{name: "two zeroes", decoded: []byte{0x00, 0x00}, encoded: "AAA"},
-	{name: "three zeroes", decoded: []byte{0x00, 0x00, 0x00}, encoded: "AAAA"},
-	{name: "four zeroes", decoded: []byte{0x00, 0x00, 0x00, 0x00}, encoded: "AAAAA"},
-	{name: "five zeroes", decoded: []byte{0x00, 0x00, 0x00, 0x00, 0x00}, encoded: "AAAAAAA"},
-	{name: "one ff", decoded: []byte{0xff}, encoded: "DD"},
-	{name: "two ff", decoded: []byte{0xff, 0xff}, encoded: "PYJ"},
-	{name: "three ff", decoded: []byte{0xff, 0xff, 0xff}, encoded: "#8Zc"},
-	{name: "four ff", decoded: []byte{0xff, 0xff, 0xff, 0xff}, encoded: "rxQLrB"},
-	{name: "five ff", decoded: []byte{0xff, 0xff, 0xff, 0xff, 0xff}, encoded: "rxQLrHG"},
-	{name: "mixed bytes", decoded: []byte{0x00, 0xe0, 0xff, 0x01}, encoded: "AYy4A"},
-	{
-		name:    "sequential bytes",
-		decoded: []byte{0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f},
-		encoded: "8%LBB${'eC(No8D-dMGF",
-	},
-	{
-		name:    "pangram",
-		decoded: []byte("The quick brown fox jumps over the lazy dog."),
-		encoded: "wBB]KdJ}phb-#tmbNB^K!!J_K^3h=l_pj[nJXJLnkB3kkhkT_KM}r1P",
-	},
+}
+
+func authoritativeVectors() []knownVector {
+	return []knownVector{
+		{name: "empty", decoded: []byte{}, encoded: ""},
+		{name: "M", decoded: []byte("M"), encoded: "]A"},
+		{name: "Ma", decoded: []byte("Ma"), encoded: "tsD"},
+		{name: "Man", decoded: []byte("Man"), encoded: "pRRM"},
+		{name: "Man space", decoded: []byte("Man "), encoded: ";dA^K"},
+		{name: "Hello World", decoded: []byte("Hello, World!"), encoded: "s@Etk'#Qedrxz+hhA"},
+		{name: "one zero", decoded: []byte{0x00}, encoded: "AA"},
+		{name: "two zeroes", decoded: []byte{0x00, 0x00}, encoded: "AAA"},
+		{name: "three zeroes", decoded: []byte{0x00, 0x00, 0x00}, encoded: "AAAA"},
+		{name: "four zeroes", decoded: []byte{0x00, 0x00, 0x00, 0x00}, encoded: "AAAAA"},
+		{name: "five zeroes", decoded: []byte{0x00, 0x00, 0x00, 0x00, 0x00}, encoded: "AAAAAAA"},
+		{name: "one ff", decoded: []byte{0xff}, encoded: "DD"},
+		{name: "two ff", decoded: []byte{0xff, 0xff}, encoded: "PYJ"},
+		{name: "three ff", decoded: []byte{0xff, 0xff, 0xff}, encoded: "#8Zc"},
+		{name: "four ff", decoded: []byte{0xff, 0xff, 0xff, 0xff}, encoded: "rxQLrB"},
+		{name: "five ff", decoded: []byte{0xff, 0xff, 0xff, 0xff, 0xff}, encoded: "rxQLrHG"},
+		{name: "mixed bytes", decoded: []byte{0x00, 0xe0, 0xff, 0x01}, encoded: "AYy4A"},
+		{
+			name: "sequential bytes",
+			decoded: []byte{0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
+				0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f},
+			encoded: "8%LBB${'eC(No8D-dMGF",
+		},
+		{
+			name:    "pangram",
+			decoded: []byte("The quick brown fox jumps over the lazy dog."),
+			encoded: "wBB]KdJ}phb-#tmbNB^K!!J_K^3h=l_pj[nJXJLnkB3kkhkT_KM}r1P",
+		},
+	}
 }
 
 func TestEncode(t *testing.T) {
-	for _, test := range authoritativeVectors {
+	t.Parallel()
+
+	for _, test := range authoritativeVectors() {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			input := bytes.Clone(test.decoded)
 
 			encoded := Encode(input)
@@ -56,8 +65,12 @@ func TestEncode(t *testing.T) {
 }
 
 func TestDecode(t *testing.T) {
-	for _, test := range authoritativeVectors {
+	t.Parallel()
+
+	for _, test := range authoritativeVectors() {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			encoded := test.encoded
 
 			decoded, err := Decode(encoded)
@@ -73,6 +86,8 @@ func TestDecode(t *testing.T) {
 }
 
 func TestDecodeErrors(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		wantErr error
 		name    string
@@ -99,6 +114,8 @@ func TestDecodeErrors(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			encoded := test.encoded
 
 			_, err := Decode(encoded)
@@ -111,10 +128,14 @@ func TestDecodeErrors(t *testing.T) {
 }
 
 func TestRoundTrip(t *testing.T) {
+	t.Parallel()
+
 	lengths := []int{0, 1, 2, 3, 4, 5, 7, 8, 15, 16, 31, 32, 33, 63, 64, 65, 127, 128, 129}
 
 	for _, length := range lengths {
 		t.Run(strconv.Itoa(length), func(t *testing.T) {
+			t.Parallel()
+
 			input := make([]byte, length)
 			for index := range input {
 				input[index] = byte((index*73 + length*29 + 11) & 0xff)

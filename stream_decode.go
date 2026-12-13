@@ -6,6 +6,8 @@ import (
 	"io"
 )
 
+const maxEmptyReads = 100
+
 type decoder struct {
 	encoding       *Encoding
 	input          io.Reader
@@ -122,7 +124,7 @@ func (stream *decoder) advance() {
 	}
 
 	stream.noProgress++
-	if stream.noProgress >= 100 {
+	if stream.noProgress >= maxEmptyReads {
 		stream.terminalErr = io.ErrNoProgress
 	}
 }
@@ -152,11 +154,11 @@ func (stream *decoder) consumeValue(value uint64, bits uint) {
 	stream.accumulator |= value << stream.pendingBits
 	stream.pendingBits += bits
 
-	for stream.pendingBits >= 8 {
-		stream.outputBuffer[stream.outputEnd] = byte(stream.accumulator & 0xff)
+	for stream.pendingBits >= bitsPerByte {
+		stream.outputBuffer[stream.outputEnd] = byte(stream.accumulator & byteMask)
 		stream.outputEnd++
-		stream.accumulator >>= 8
-		stream.pendingBits -= 8
+		stream.accumulator >>= bitsPerByte
+		stream.pendingBits -= bitsPerByte
 	}
 }
 
@@ -191,7 +193,7 @@ func (stream *decoder) finishInput() {
 
 		stream.consumeValue(value, bits)
 	} else if stream.encodedLength > 0 &&
-		(stream.accumulator != 0 || stream.finalBits-stream.pendingBits <= 25) {
+		(stream.accumulator != 0 || stream.finalBits-stream.pendingBits <= fourDigitBits) {
 		stream.terminalErr = fmt.Errorf("final group: %w", ErrInvalidPadding)
 
 		return

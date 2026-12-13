@@ -22,6 +22,8 @@ var _ func(*Encoding, io.Writer) io.WriteCloser = NewEncoder
 var _ func(*Encoding, io.Reader) io.Reader = NewDecoder
 
 func TestAlphabet(t *testing.T) {
+	t.Parallel()
+
 	const want = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#$%&'()+,-;=@[]^_`{}~"
 
 	if Alphabet != want {
@@ -49,6 +51,8 @@ func TestAlphabet(t *testing.T) {
 }
 
 func TestStandardEncodingAliases(t *testing.T) {
+	t.Parallel()
+
 	if StdEncoding == nil {
 		t.Fatal("StdEncoding is nil")
 	}
@@ -72,6 +76,8 @@ func TestStandardEncodingAliases(t *testing.T) {
 }
 
 func TestNewEncodingCreatesIndependentEncoding(t *testing.T) {
+	t.Parallel()
+
 	reversed := make([]byte, len(Alphabet))
 	for index := range len(Alphabet) {
 		reversed[index] = Alphabet[len(Alphabet)-1-index]
@@ -101,6 +107,8 @@ func TestNewEncodingCreatesIndependentEncoding(t *testing.T) {
 }
 
 func TestNewEncodingRejectsInvalidAlphabet(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name     string
 		alphabet string
@@ -114,6 +122,8 @@ func TestNewEncodingRejectsInvalidAlphabet(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			_, err := NewEncoding(test.alphabet)
 
 			if !errors.Is(err, ErrInvalidAlphabet) {
@@ -128,6 +138,8 @@ func TestNewEncodingRejectsInvalidAlphabet(t *testing.T) {
 }
 
 func TestNewEncodingAcceptsDistinctNonNULASCII(t *testing.T) {
+	t.Parallel()
+
 	encoding, err := NewEncoding("\r\n" + Alphabet[2:])
 	if err != nil {
 		t.Fatalf("NewEncoding with CR and LF returned error: %v", err)
@@ -148,6 +160,8 @@ func TestNewEncodingAcceptsDistinctNonNULASCII(t *testing.T) {
 }
 
 func TestEncodingSizes(t *testing.T) {
+	t.Parallel()
+
 	encodedLengths := []int{0, 2, 3, 4, 6, 7}
 	for sourceLength, want := range encodedLengths {
 		if got := StdEncoding.EncodedLen(sourceLength); got != want {
@@ -162,7 +176,7 @@ func TestEncodingSizes(t *testing.T) {
 		}
 	}
 
-	for sourceLength := 0; sourceLength <= 64; sourceLength++ {
+	for sourceLength := range 65 {
 		source := bytes.Repeat([]byte{0xff}, sourceLength)
 		if got, want := len(StdEncoding.EncodeToString(source)), StdEncoding.EncodedLen(sourceLength); got != want {
 			t.Errorf("len(EncodeToString(ff x %d)) = %d, want EncodedLen = %d", sourceLength, got, want)

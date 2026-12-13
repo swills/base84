@@ -9,6 +9,8 @@ import (
 )
 
 func TestRoundTripAllInputsUpToTwoBytes(t *testing.T) {
+	t.Parallel()
+
 	assertRoundTrip := func(input []byte) {
 		encoded := Encode(input)
 
@@ -38,45 +40,28 @@ func TestRoundTripAllInputsUpToTwoBytes(t *testing.T) {
 }
 
 func TestCanonicalityAllEncodedStringsUpToThreeCharacters(t *testing.T) {
-	assertCanonical := func(encoded string) {
-		decoded, err := Decode(encoded)
-		if err != nil {
-			if errors.Is(err, ErrInvalidCharacter) {
-				t.Fatalf("Decode(%q) returned ErrInvalidCharacter for alphabet-only input", encoded)
-			}
-
-			if !errors.Is(err, ErrInvalidPadding) {
-				t.Fatalf("Decode(%q) returned unexpected error: %v", encoded, err)
-			}
-
-			return
-		}
-
-		if reencoded := Encode(decoded); reencoded != encoded {
-			t.Fatalf("Encode(Decode(%q)) = %q", encoded, reencoded)
-		}
-	}
+	t.Parallel()
 
 	count := 1
 
-	assertCanonical("")
+	assertCanonical(t, "")
 
 	encoded := [3]byte{}
 	for first := range len(Alphabet) {
 		encoded[0] = Alphabet[first]
-		assertCanonical(string(encoded[:1]))
+		assertCanonical(t, string(encoded[:1]))
 
 		count++
 
 		for second := range len(Alphabet) {
 			encoded[1] = Alphabet[second]
-			assertCanonical(string(encoded[:2]))
+			assertCanonical(t, string(encoded[:2]))
 
 			count++
 
 			for third := range len(Alphabet) {
 				encoded[2] = Alphabet[third]
-				assertCanonical(string(encoded[:]))
+				assertCanonical(t, string(encoded[:]))
 
 				count++
 			}
@@ -88,10 +73,33 @@ func TestCanonicalityAllEncodedStringsUpToThreeCharacters(t *testing.T) {
 	}
 }
 
+func assertCanonical(t *testing.T, encoded string) {
+	t.Helper()
+
+	decoded, err := Decode(encoded)
+	if err != nil {
+		if errors.Is(err, ErrInvalidCharacter) {
+			t.Fatalf("Decode(%q) returned ErrInvalidCharacter for alphabet-only input", encoded)
+		}
+
+		if !errors.Is(err, ErrInvalidPadding) {
+			t.Fatalf("Decode(%q) returned unexpected error: %v", encoded, err)
+		}
+
+		return
+	}
+
+	if reencoded := Encode(decoded); reencoded != encoded {
+		t.Fatalf("Encode(Decode(%q)) = %q", encoded, reencoded)
+	}
+}
+
 func TestRandomRoundTrips(t *testing.T) {
+	t.Parallel()
+
 	const seed int64 = 0x4b1d84
 
-	random := rand.New(rand.NewSource(seed))
+	random := rand.New(rand.NewSource(seed)) // #nosec G404 -- Reproduce failing round trips by seed and iteration.
 
 	for iteration := range 50000 {
 		input := make([]byte, random.Intn(256))
@@ -113,9 +121,11 @@ func TestRandomRoundTrips(t *testing.T) {
 }
 
 func TestRandomAlterationsRemainStrict(t *testing.T) {
+	t.Parallel()
+
 	const seed int64 = 0x57a1c784
 
-	random := rand.New(rand.NewSource(seed))
+	random := rand.New(rand.NewSource(seed)) // #nosec G404 -- Reproduce the exact sequence of input mutations.
 
 	for iteration := range 50000 {
 		input := make([]byte, random.Intn(33))
@@ -174,6 +184,8 @@ func randomlyAlterEncoding(
 }
 
 func TestThresholdAdjacentFourByteGroups(t *testing.T) {
+	t.Parallel()
+
 	limit := uint32(extraBitLimit)
 	tests := []struct {
 		encoded string
@@ -210,12 +222,16 @@ func TestThresholdAdjacentFourByteGroups(t *testing.T) {
 }
 
 func TestSizeBoundInvariants(t *testing.T) {
+	t.Parallel()
+
 	t.Run("small bounds", testSmallSizeBounds)
 	t.Run("round trips", testSizeBoundRoundTrips)
 	t.Run("large bounds", testLargeSizeBounds)
 }
 
 func testSmallSizeBounds(t *testing.T) {
+	t.Parallel()
+
 	wantEncoded := [...]int{0, 2, 3, 4, 6, 7}
 	for sourceLength, want := range wantEncoded {
 		if got := encodedSizeUpperBound(sourceLength); got != want {
@@ -232,6 +248,8 @@ func testSmallSizeBounds(t *testing.T) {
 }
 
 func testSizeBoundRoundTrips(t *testing.T) {
+	t.Parallel()
+
 	input := bytes.Repeat([]byte{0xff}, 255)
 	for length := 0; length <= len(input); length++ {
 		encoded := Encode(input[:length])
@@ -256,6 +274,8 @@ func testSizeBoundRoundTrips(t *testing.T) {
 }
 
 func testLargeSizeBounds(t *testing.T) {
+	t.Parallel()
+
 	maxInt := int(^uint(0) >> 1)
 	if got, want := encodedSizeUpperBound(maxInt/40*31), maxInt/40*40; got != want {
 		t.Errorf("large encoded size bound = %d, want %d", got, want)

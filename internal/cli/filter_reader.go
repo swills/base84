@@ -39,20 +39,16 @@ func (reader *filteringReader) Read(destination []byte) (int, error) {
 			}
 		}
 
-		if kept > 0 {
-			if err != nil && err != io.EOF {
-				err = &streamReadError{err: err}
-			}
-
-			return kept, err
+		if err != nil && err != io.EOF {
+			return kept, &streamReadError{err: err}
 		}
 
-		if err != nil {
-			if err == io.EOF {
-				return 0, io.EOF
-			}
+		if err == io.EOF {
+			return kept, io.EOF
+		}
 
-			return 0, &streamReadError{err: err}
+		if kept > 0 {
+			return kept, nil
 		}
 	}
 }

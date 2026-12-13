@@ -3,6 +3,8 @@ package base84
 import "testing"
 
 func TestGroupBitCountThreshold(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		value uint64
 		want  uint

@@ -7,20 +7,24 @@ import (
 )
 
 func TestRunModeAliases(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name  string
 		input string
 		want  string
 		args  []string
 	}{
-		{name: "short encode", args: []string{"-e"}, input: "Hello, World!", want: "s@Etk'#Qedrxz+hhA\n"},
-		{name: "long encode", args: []string{"--encode"}, input: "Hello, World!", want: "s@Etk'#Qedrxz+hhA\n"},
-		{name: "short decode", args: []string{"-d"}, input: "s@Etk'#Qedrxz+hhA\n", want: "Hello, World!"},
-		{name: "long decode", args: []string{"--decode"}, input: "s@Etk'#Qedrxz+hhA\n", want: "Hello, World!"},
+		{name: "short encode", args: []string{"-e"}, input: helloPlaintext, want: helloEncodedLine},
+		{name: "long encode", args: []string{encodeOption}, input: helloPlaintext, want: helloEncodedLine},
+		{name: "short decode", args: []string{"-d"}, input: helloEncodedLine, want: helloPlaintext},
+		{name: "long decode", args: []string{decodeOption}, input: helloEncodedLine, want: helloPlaintext},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			var stdout, stderr bytes.Buffer
 
 			code := run(test.args, strings.NewReader(test.input), &stdout, &stderr)
@@ -41,6 +45,8 @@ func TestRunModeAliases(t *testing.T) {
 }
 
 func TestRunWrapAliases(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name string
 		args []string
@@ -52,9 +58,11 @@ func TestRunWrapAliases(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			var stdout, stderr bytes.Buffer
 
-			code := run(test.args, strings.NewReader("Hello, World!"), &stdout, &stderr)
+			code := run(test.args, strings.NewReader(helloPlaintext), &stdout, &stderr)
 
 			if code != 0 {
 				t.Fatalf("run(%v) returned %d, want 0; stderr = %q", test.args, code, stderr.String())
@@ -68,21 +76,25 @@ func TestRunWrapAliases(t *testing.T) {
 }
 
 func TestRunIgnoreGarbageAliases(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name string
 		args []string
 	}{
 		{name: "short", args: []string{"-d", "-i"}},
-		{name: "long", args: []string{"--decode", "--ignore-garbage"}},
+		{name: "long", args: []string{decodeOption, "--ignore-garbage"}},
 		{name: "single dash long", args: []string{"-decode", "-ignore-garbage"}},
 		{name: "short cluster", args: []string{"-di"}},
 		{name: "Fourmilab short", args: []string{"-d", "-n"}},
 		{name: "Fourmilab short cluster", args: []string{"-dn"}},
-		{name: "Fourmilab long", args: []string{"--decode", "--noerrcheck"}},
+		{name: "Fourmilab long", args: []string{decodeOption, "--noerrcheck"}},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			var stdout, stderr bytes.Buffer
 
 			code := run(test.args, strings.NewReader("AY/y4A"), &stdout, &stderr)
@@ -103,9 +115,11 @@ func TestRunIgnoreGarbageAliases(t *testing.T) {
 }
 
 func TestRunNoErrCheckPreservesStrictPaddingValidation(t *testing.T) {
+	t.Parallel()
+
 	var stdout, stderr bytes.Buffer
 
-	code := run([]string{"--decode", "--noerrcheck"}, strings.NewReader("/A?"), &stdout, &stderr)
+	code := run([]string{decodeOption, "--noerrcheck"}, strings.NewReader("/A?"), &stdout, &stderr)
 
 	if code != 1 {
 		t.Fatalf("run(--decode --noerrcheck invalid padding) returned %d, want 1", code)

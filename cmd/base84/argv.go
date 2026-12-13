@@ -89,7 +89,7 @@ func expandShortOptions(argument string) ([]string, bool) {
 	body := argument[1:]
 	expanded := make([]string, 0, len(body))
 
-	for index := 0; index < len(body); index++ {
+	for index := range len(body) {
 		option := body[index]
 		switch option {
 		case 'd', 'e', 'h', 'i', 'n', 'u':

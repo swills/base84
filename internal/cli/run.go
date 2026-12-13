@@ -9,6 +9,7 @@ import (
 // Mode selects whether Run encodes or decodes its input.
 type Mode bool
 
+// ModeEncode transforms binary input into Base84 text.
 const (
 	ModeEncode Mode = false
 	ModeDecode Mode = true

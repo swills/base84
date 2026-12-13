@@ -49,6 +49,8 @@ func (noProgressReader) Read([]byte) (int, error) {
 }
 
 func TestNewDecoderMatchesFixedCodecAcrossReadBoundaries(t *testing.T) {
+	t.Parallel()
+
 	for length := range 97 {
 		payload := make([]byte, length)
 		for index := range payload {
@@ -72,6 +74,8 @@ func TestNewDecoderMatchesFixedCodecAcrossReadBoundaries(t *testing.T) {
 }
 
 func TestNewDecoderStrictInputAndPartialOutput(t *testing.T) {
+	t.Parallel()
+
 	for _, whitespace := range []byte{' ', '\t', '\r', '\n', '\v', '\f'} {
 		_, err := io.ReadAll(NewDecoder(StdEncoding, bytes.NewReader([]byte{'A', whitespace})))
 		if !errors.Is(err, ErrInvalidCharacter) {
@@ -109,6 +113,8 @@ func TestNewDecoderStrictInputAndPartialOutput(t *testing.T) {
 }
 
 func TestNewDecoderUsesCustomAlphabetVerbatim(t *testing.T) {
+	t.Parallel()
+
 	encoding, err := NewEncoding("\r\n" + Alphabet[2:])
 	if err != nil {
 		t.Fatalf("NewEncoding: %v", err)
@@ -132,6 +138,8 @@ func TestNewDecoderUsesCustomAlphabetVerbatim(t *testing.T) {
 }
 
 func TestNewDecoderSticksSourceErrorAfterOutput(t *testing.T) {
+	t.Parallel()
+
 	encoded := []byte(StdEncoding.EncodeToString([]byte{1, 2, 3, 4}))
 	stream := NewDecoder(StdEncoding, &dataErrorReader{data: encoded})
 	decoded := make([]byte, 4)
@@ -150,6 +158,8 @@ func TestNewDecoderSticksSourceErrorAfterOutput(t *testing.T) {
 }
 
 func TestNewDecoderReadBoundaries(t *testing.T) {
+	t.Parallel()
+
 	payload := []byte("small destination")
 	stream := NewDecoder(StdEncoding, bytes.NewBufferString(StdEncoding.EncodeToString(payload)))
 
@@ -180,6 +190,8 @@ func TestNewDecoderReadBoundaries(t *testing.T) {
 }
 
 func TestNewDecoderReportsNoProgress(t *testing.T) {
+	t.Parallel()
+
 	stream := NewDecoder(StdEncoding, noProgressReader{})
 
 	buffer := make([]byte, 1)

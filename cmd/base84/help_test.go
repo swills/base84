@@ -18,8 +18,12 @@ Options:
 `
 
 func TestRunHelpPrintsExactOutputForEveryAlias(t *testing.T) {
+	t.Parallel()
+
 	for _, option := range []string{"-h", "--help", "-u"} {
 		t.Run(option, func(t *testing.T) {
+			t.Parallel()
+
 			var stdout, stderr bytes.Buffer
 
 			code := run([]string{option}, unreadableReader{}, &stdout, &stderr)

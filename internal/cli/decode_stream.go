@@ -1,3 +1,4 @@
+// Package cli streams Base84 data with optional wrapping and input filtering.
 package cli
 
 import (

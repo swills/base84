@@ -1,3 +1,4 @@
+// Command base84 encodes and decodes files or standard input.
 package main
 
 import (
@@ -10,6 +11,11 @@ import (
 )
 
 var version = "devel"
+
+const (
+	usageExitCode = 2
+	maxOperands   = 2
+)
 
 const helpOutput = `Usage: base84 [options] [input [output]]
 
@@ -104,7 +110,7 @@ func parseArguments(args []string, stdout, stderr io.Writer) parseOutcome {
 
 	err := flags.Parse(normalizeArguments(args))
 	if err != nil {
-		return parseOutcome{invocation: emptyInvocation, exitCode: 2, ready: false}
+		return parseOutcome{invocation: emptyInvocation, exitCode: usageExitCode, ready: false}
 	}
 
 	if values.help {
@@ -127,7 +133,7 @@ func parseArguments(args []string, stdout, stderr io.Writer) parseOutcome {
 	if validationError != "" {
 		reportUsage(flags, validationError)
 
-		return parseOutcome{invocation: emptyInvocation, exitCode: 2, ready: false}
+		return parseOutcome{invocation: emptyInvocation, exitCode: usageExitCode, ready: false}
 	}
 
 	return parseOutcome{
@@ -146,7 +152,7 @@ func validateArguments(values argumentValues, operandCount int) string {
 		return "wrap width must be nonnegative"
 	}
 
-	if operandCount > 2 {
+	if operandCount > maxOperands {
 		return "expected at most two operands"
 	}
 

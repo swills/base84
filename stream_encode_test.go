@@ -22,39 +22,50 @@ func (writer streamErrorWriter) Write(source []byte) (int, error) {
 }
 
 func TestNewEncoderMatchesFixedCodecAcrossWriteBoundaries(t *testing.T) {
+	t.Parallel()
+
 	for length := range 97 {
 		payload := make([]byte, length)
 		for index := range payload {
-			payload[index] = byte(index*37 + length)
+			payload[index] = byte((index*37 + length) & byteMask)
 		}
 
 		for writeSize := 1; writeSize <= 17; writeSize++ {
-			var output bytes.Buffer
-
-			stream := NewEncoder(StdEncoding, &output)
-
-			for offset := 0; offset < len(payload); offset += writeSize {
-				end := min(offset+writeSize, len(payload))
-				written, err := stream.Write(payload[offset:end])
-
-				if err != nil || written != end-offset {
-					t.Fatalf("length %d, write size %d: Write = %d, %v", length, writeSize, written, err)
-				}
-			}
-
-			err := stream.Close()
-			if err != nil {
-				t.Fatalf("length %d, write size %d: Close: %v", length, writeSize, err)
-			}
-
-			if got, want := output.String(), StdEncoding.EncodeToString(payload); got != want {
-				t.Fatalf("length %d, write size %d: output = %q, want %q", length, writeSize, got, want)
-			}
+			checkStreamWrites(t, payload, writeSize)
 		}
+	}
+}
+func checkStreamWrites(t *testing.T, payload []byte, writeSize int) {
+	t.Helper()
+
+	length := len(payload)
+
+	var output bytes.Buffer
+
+	stream := NewEncoder(StdEncoding, &output)
+
+	for offset := 0; offset < len(payload); offset += writeSize {
+		end := min(offset+writeSize, len(payload))
+		written, err := stream.Write(payload[offset:end])
+
+		if err != nil || written != end-offset {
+			t.Fatalf("length %d, write size %d: Write = %d, %v", length, writeSize, written, err)
+		}
+	}
+
+	err := stream.Close()
+	if err != nil {
+		t.Fatalf("length %d, write size %d: Close: %v", length, writeSize, err)
+	}
+
+	if got, want := output.String(), StdEncoding.EncodeToString(payload); got != want {
+		t.Fatalf("length %d, write size %d: output = %q, want %q", length, writeSize, got, want)
 	}
 }
 
 func TestNewEncoderClose(t *testing.T) {
+	t.Parallel()
+
 	var output bytes.Buffer
 
 	stream := NewEncoder(StdEncoding, &output)
@@ -81,6 +92,8 @@ func TestNewEncoderClose(t *testing.T) {
 }
 
 func TestNewEncoderCloseErrors(t *testing.T) {
+	t.Parallel()
+
 	for _, test := range []struct {
 		writer  io.Writer
 		wantErr error
@@ -108,6 +121,8 @@ func TestNewEncoderCloseErrors(t *testing.T) {
 }
 
 func TestNewEncoderSticksErrorFromWrite(t *testing.T) {
+	t.Parallel()
+
 	stream := NewEncoder(StdEncoding, streamErrorWriter{})
 	payload := make([]byte, streamBufferSize)
 
@@ -128,6 +143,8 @@ func TestNewEncoderSticksErrorFromWrite(t *testing.T) {
 }
 
 func TestNewEncoderUsesCustomAlphabet(t *testing.T) {
+	t.Parallel()
+
 	alphabet := []byte(Alphabet)
 	for left, right := 0, len(alphabet)-1; left < right; left, right = left+1, right-1 {
 		alphabet[left], alphabet[right] = alphabet[right], alphabet[left]

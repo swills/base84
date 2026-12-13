@@ -7,6 +7,8 @@ import (
 )
 
 func TestEncodingAppend(t *testing.T) {
+	t.Parallel()
+
 	encodedPrefix := []byte("encoded:")
 
 	encoded := StdEncoding.AppendEncode(bytes.Clone(encodedPrefix), []byte("Man"))
@@ -27,6 +29,8 @@ func TestEncodingAppend(t *testing.T) {
 }
 
 func TestEncodingFixedDestinations(t *testing.T) {
+	t.Parallel()
+
 	source := []byte("Man")
 	encoded := make([]byte, StdEncoding.EncodedLen(len(source)))
 
@@ -52,54 +56,46 @@ func TestEncodingFixedDestinations(t *testing.T) {
 }
 
 func TestEncodingFixedDestinationsReturnPartialOutput(t *testing.T) {
-	encodeTests := []struct {
-		name        string
-		source      []byte
-		destination []byte
-		want        []byte
+	t.Parallel()
+
+	tests := []struct {
+		convert func([]byte, []byte) (int, error)
+		name    string
+		input   string
+		want    string
+		size    int
 	}{
-		{name: "short", source: []byte("Man "), destination: make([]byte, 4), want: []byte(";dA^")},
-		{name: "zero", source: []byte("M"), destination: nil, want: nil},
+		{name: "encode short", convert: StdEncoding.Encode, input: "Man ", size: 4, want: ";dA^"},
+		{name: "encode zero", convert: StdEncoding.Encode, input: "M"},
+		{name: "decode short", convert: StdEncoding.Decode, input: ";dA^K", size: 3, want: "Man"},
+		{name: "decode zero", convert: StdEncoding.Decode, input: "AA"},
 	}
 
-	for _, test := range encodeTests {
-		t.Run("encode "+test.name, func(t *testing.T) {
-			written, err := StdEncoding.Encode(test.destination, test.source)
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			var destination []byte
+
+			if test.size > 0 {
+				destination = make([]byte, test.size)
+			}
+
+			written, err := test.convert(destination, []byte(test.input))
 			if !errors.Is(err, ErrNoSpaceLeft) {
-				t.Errorf("Encode error = %v, want errors.Is(_, ErrNoSpaceLeft)", err)
+				t.Errorf("error = %v, want ErrNoSpaceLeft", err)
 			}
 
-			if written != len(test.want) || !bytes.Equal(test.destination, test.want) {
-				t.Errorf("Encode = (%d, %q), want (%d, %q)", written, test.destination, len(test.want), test.want)
-			}
-		})
-	}
-
-	decodeTests := []struct {
-		name        string
-		encoded     []byte
-		destination []byte
-		want        []byte
-	}{
-		{name: "short", encoded: []byte(";dA^K"), destination: make([]byte, 3), want: []byte("Man")},
-		{name: "zero", encoded: []byte("AA"), destination: nil, want: nil},
-	}
-
-	for _, test := range decodeTests {
-		t.Run("decode "+test.name, func(t *testing.T) {
-			written, err := StdEncoding.Decode(test.destination, test.encoded)
-			if !errors.Is(err, ErrNoSpaceLeft) {
-				t.Errorf("Decode error = %v, want errors.Is(_, ErrNoSpaceLeft)", err)
-			}
-
-			if written != len(test.want) || !bytes.Equal(test.destination, test.want) {
-				t.Errorf("Decode = (%d, %x), want (%d, %x)", written, test.destination, len(test.want), test.want)
+			if written != len(test.want) || string(destination) != test.want {
+				t.Errorf("got (%d, %q), want (%d, %q)", written, destination, len(test.want), test.want)
 			}
 		})
 	}
 }
 
 func TestEncodingDecodePreservesPartialOutput(t *testing.T) {
+	t.Parallel()
+
 	prefix := []byte{0xde, 0xad}
 	wantPartial := []byte{0, 0, 0, 0}
 
@@ -132,6 +128,8 @@ func TestEncodingDecodePreservesPartialOutput(t *testing.T) {
 }
 
 func TestEncodingDecodeErrorPrecedence(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		wantErr error
 		name    string
@@ -143,6 +141,8 @@ func TestEncodingDecodeErrorPrecedence(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			written, err := StdEncoding.Decode(nil, []byte(test.encoded))
 			if !errors.Is(err, test.wantErr) {
 				t.Errorf("Decode(%q) error = %v, want errors.Is(_, %v)", test.encoded, err, test.wantErr)

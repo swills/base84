@@ -22,6 +22,7 @@ func (alphabetError *AlphabetError) Error() string {
 	return ErrInvalidAlphabet.Error() + ": " + alphabetError.problem
 }
 
+// Is reports whether the target matches the invalid alphabet error.
 func (*AlphabetError) Is(target error) bool {
 	return target == ErrInvalidAlphabet
 }

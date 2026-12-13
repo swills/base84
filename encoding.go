@@ -16,6 +16,7 @@ type Encoding struct {
 	inverse [256]byte
 }
 
+//nolint:gochecknoglobals // The public aliases share the immutable standard encoding.
 var (
 	// StdEncoding is the standard Base84 encoding.
 	StdEncoding = newTrustedEncoding(Alphabet)
@@ -38,7 +39,7 @@ func NewEncoding(alphabet string) (*Encoding, error) {
 		switch {
 		case character == 0:
 			return nil, &AlphabetError{problem: fmt.Sprintf("NUL at byte %d", index)}
-		case character > 127:
+		case int(character) >= len(observed):
 			return nil, &AlphabetError{
 				problem: fmt.Sprintf("non-ASCII character %#02x at byte %d", character, index),
 			}

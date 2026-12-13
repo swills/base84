@@ -8,6 +8,8 @@ import (
 )
 
 func TestFixedDestinationsPreserveCanonicalPrefixes(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name   string
 		source []byte
@@ -18,6 +20,8 @@ func TestFixedDestinationsPreserveCanonicalPrefixes(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			testEncodeDestinations(t, test.source)
 			testDecodeDestinations(t, test.source)
 		})
@@ -31,25 +35,34 @@ func testEncodeDestinations(t *testing.T, source []byte) {
 
 	for capacity := 0; capacity <= len(encoded)+1; capacity++ {
 		t.Run("encode capacity "+strconv.Itoa(capacity), func(t *testing.T) {
-			destination := make([]byte, capacity)
-			written, err := StdEncoding.Encode(destination, source)
+			t.Parallel()
 
-			if capacity < len(encoded) {
-				if !errors.Is(err, ErrNoSpaceLeft) {
-					t.Errorf("Encode error = %v, want ErrNoSpaceLeft", err)
-				}
-
-				if written != capacity || !bytes.Equal(destination, encoded[:capacity]) {
-					t.Errorf("Encode = (%d, %q), want (%d, %q)", written, destination, capacity, encoded[:capacity])
-				}
-
-				return
-			}
-
-			if err != nil || written != len(encoded) || !bytes.Equal(destination[:written], encoded) {
-				t.Errorf("Encode = (%d, %q, %v), want (%d, %q, nil)", written, destination[:written], err, len(encoded), encoded)
-			}
+			testEncodeDestination(t, encoded, source, capacity)
 		})
+	}
+}
+
+func testEncodeDestination(t *testing.T, encoded, source []byte, capacity int) {
+	t.Helper()
+
+	destination := make([]byte, capacity)
+	written, err := StdEncoding.Encode(destination, source)
+
+	if capacity < len(encoded) {
+		if !errors.Is(err, ErrNoSpaceLeft) {
+			t.Errorf("Encode error = %v, want ErrNoSpaceLeft", err)
+		}
+
+		if written != capacity || !bytes.Equal(destination, encoded[:capacity]) {
+			t.Errorf("Encode = (%d, %q), want (%d, %q)", written, destination, capacity, encoded[:capacity])
+		}
+
+		return
+	}
+
+	if err != nil || written != len(encoded) || !bytes.Equal(destination[:written], encoded) {
+		t.Errorf("Encode = (%d, %q, %v), want (%d, %q, nil)", written,
+			destination[:written], err, len(encoded), encoded)
 	}
 }
 
@@ -69,6 +82,8 @@ func testDecodeDestinations(t *testing.T, source []byte) {
 
 	for capacity := 0; capacity <= len(decoded)+1; capacity++ {
 		t.Run("decode capacity "+strconv.Itoa(capacity), func(t *testing.T) {
+			t.Parallel()
+
 			testDecodeDestination(t, encoded, decoded, capacity)
 		})
 	}
@@ -93,6 +108,7 @@ func testDecodeDestination(t *testing.T, encoded, decoded []byte, capacity int) 
 	}
 
 	if err != nil || written != len(decoded) || !bytes.Equal(destination[:written], decoded) {
-		t.Errorf("Decode = (%d, %x, %v), want (%d, %x, nil)", written, destination[:written], err, len(decoded), decoded)
+		t.Errorf("Decode = (%d, %x, %v), want (%d, %x, nil)", written,
+			destination[:written], err, len(decoded), decoded)
 	}
 }

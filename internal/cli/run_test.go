@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"strings"
 	"testing"
 
 	"github.com/swills/base84"
@@ -54,6 +55,8 @@ func (writer *countingWriter) Write(value []byte) (int, error) {
 }
 
 func TestRunEncodeFormatsOutput(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name      string
 		input     string
@@ -63,38 +66,40 @@ func TestRunEncodeFormatsOutput(t *testing.T) {
 		{name: "empty input", input: "", want: "", wrapWidth: 0},
 		{
 			name:      "unwrapped output",
-			input:     "Hello, World!",
-			want:      "s@Etk'#Qedrxz+hhA\n",
+			input:     helloPlaintext,
+			want:      helloEncodedLine,
 			wrapWidth: 0,
 		},
 		{
 			name:      "width smaller than output",
-			input:     "Hello, World!",
+			input:     helloPlaintext,
 			want:      "s@Et\nk'#Q\nedrx\nz+hh\nA\n",
 			wrapWidth: 4,
 		},
 		{
 			name:      "width larger than output",
-			input:     "Hello, World!",
-			want:      "s@Etk'#Qedrxz+hhA\n",
+			input:     helloPlaintext,
+			want:      helloEncodedLine,
 			wrapWidth: 18,
 		},
 		{
 			name:      "width equal to output",
-			input:     "Hello, World!",
-			want:      "s@Etk'#Qedrxz+hhA\n",
+			input:     helloPlaintext,
+			want:      helloEncodedLine,
 			wrapWidth: 17,
 		},
 		{
 			name:      "width divides output",
-			input:     "Hello, World!",
-			want:      "s\n@\nE\nt\nk\n'\n#\nQ\ne\nd\nr\nx\nz\n+\nh\nh\nA\n",
+			input:     helloPlaintext,
+			want:      strings.Join(strings.Split(strings.TrimSuffix(helloEncodedLine, "\n"), ""), "\n") + "\n",
 			wrapWidth: 1,
 		},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			var output bytes.Buffer
 
 			options := Options{Mode: ModeEncode, WrapWidth: test.wrapWidth}
@@ -112,6 +117,8 @@ func TestRunEncodeFormatsOutput(t *testing.T) {
 }
 
 func TestRunEncodeEmptyDoesNotWrite(t *testing.T) {
+	t.Parallel()
+
 	output := &countingWriter{}
 
 	err := Run(Options{Mode: ModeEncode}, bytes.NewReader(nil), output)
@@ -125,6 +132,8 @@ func TestRunEncodeEmptyDoesNotWrite(t *testing.T) {
 }
 
 func TestRunDecodeIgnoresASCIIWhitespace(t *testing.T) {
+	t.Parallel()
+
 	modes := []struct {
 		name          string
 		ignoreGarbage bool
@@ -147,28 +156,40 @@ func TestRunDecodeIgnoresASCIIWhitespace(t *testing.T) {
 
 	for _, mode := range modes {
 		t.Run(mode.name, func(t *testing.T) {
+			t.Parallel()
+
 			for _, test := range tests {
 				t.Run(test.name, func(t *testing.T) {
-					var output bytes.Buffer
+					t.Parallel()
 
-					input := []byte{'A', 'Y', test.whitespace, 'y', '4', 'A'}
 					options := Options{Mode: ModeDecode, IgnoreGarbage: mode.ignoreGarbage}
-
-					err := Run(options, bytes.NewReader(input), &output)
-					if err != nil {
-						t.Fatalf("Run(%+v, decode %s) returned error: %v", options, test.name, err)
-					}
-
-					if got, want := output.Bytes(), []byte{0x00, 0xe0, 0xff, 0x01}; !bytes.Equal(got, want) {
-						t.Errorf("Run(%+v, decode %s) wrote %x, want %x", options, test.name, got, want)
-					}
+					checkWhitespace(t, options, test.whitespace)
 				})
 			}
 		})
 	}
 }
 
+func checkWhitespace(t *testing.T, options Options, whitespace byte) {
+	t.Helper()
+
+	var output bytes.Buffer
+
+	input := []byte{'A', 'Y', whitespace, 'y', '4', 'A'}
+
+	err := Run(options, bytes.NewReader(input), &output)
+	if err != nil {
+		t.Fatalf("Run(%+v, decode %#x) returned error: %v", options, whitespace, err)
+	}
+
+	if got, want := output.Bytes(), []byte{0x00, 0xe0, 0xff, 0x01}; !bytes.Equal(got, want) {
+		t.Errorf("Run(%+v, decode %#x) wrote %x, want %x", options, whitespace, got, want)
+	}
+}
+
 func TestRunDecodeGarbageSucceedsOnlyWhenIgnored(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		wantErr       error
 		name          string
@@ -180,6 +201,8 @@ func TestRunDecodeGarbageSucceedsOnlyWhenIgnored(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			var output bytes.Buffer
 
 			options := Options{Mode: ModeDecode, IgnoreGarbage: test.ignoreGarbage}
@@ -199,6 +222,8 @@ func TestRunDecodeGarbageSucceedsOnlyWhenIgnored(t *testing.T) {
 }
 
 func TestRunDecodeIgnoreGarbagePreservesAlphabetPunctuation(t *testing.T) {
+	t.Parallel()
+
 	for index := range len(base84.Alphabet) {
 		character := base84.Alphabet[index]
 		if character >= 'A' && character <= 'Z' || character >= 'a' && character <= 'z' ||
@@ -217,6 +242,8 @@ func TestRunDecodeIgnoreGarbagePreservesAlphabetPunctuation(t *testing.T) {
 }
 
 func TestRunDecodeIgnoreGarbageKeepsStrictPaddingValidation(t *testing.T) {
+	t.Parallel()
+
 	err := Run(Options{Mode: ModeDecode, IgnoreGarbage: true}, bytes.NewBufferString("/A?"), io.Discard)
 
 	if !errors.Is(err, base84.ErrInvalidPadding) {
@@ -225,23 +252,27 @@ func TestRunDecodeIgnoreGarbageKeepsStrictPaddingValidation(t *testing.T) {
 }
 
 func TestRunEncodeIgnoresIgnoreGarbage(t *testing.T) {
+	t.Parallel()
+
 	for _, ignoreGarbage := range []bool{false, true} {
 		var output bytes.Buffer
 
 		options := Options{Mode: ModeEncode, IgnoreGarbage: ignoreGarbage}
 
-		err := Run(options, bytes.NewBufferString("Hello, World!"), &output)
+		err := Run(options, bytes.NewBufferString(helloPlaintext), &output)
 		if err != nil {
 			t.Fatalf("Run(%+v, encode) returned error: %v", options, err)
 		}
 
-		if got, want := output.String(), "s@Etk'#Qedrxz+hhA\n"; got != want {
+		if got, want := output.String(), helloEncodedLine; got != want {
 			t.Errorf("Run(%+v, encode) wrote %q, want %q", options, got, want)
 		}
 	}
 }
 
 func TestRunDecodeWritesRawBytesWithoutSuffix(t *testing.T) {
+	t.Parallel()
+
 	var output bytes.Buffer
 
 	err := Run(Options{Mode: ModeDecode, WrapWidth: 1}, bytes.NewBufferString("AYy4A\n"), &output)
@@ -255,6 +286,8 @@ func TestRunDecodeWritesRawBytesWithoutSuffix(t *testing.T) {
 }
 
 func TestRunDecodeErrorsStayWrapped(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		wantErr error
 		name    string
@@ -266,6 +299,8 @@ func TestRunDecodeErrorsStayWrapped(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			err := Run(Options{Mode: ModeDecode}, bytes.NewBufferString(test.input), io.Discard)
 
 			if !errors.Is(err, test.wantErr) || errors.Unwrap(err) == nil {
@@ -276,6 +311,8 @@ func TestRunDecodeErrorsStayWrapped(t *testing.T) {
 }
 
 func TestRunRejectsNegativeWrapWidth(t *testing.T) {
+	t.Parallel()
+
 	err := Run(Options{Mode: ModeEncode, WrapWidth: -1}, bytes.NewBufferString("unread"), io.Discard)
 
 	if !errors.Is(err, ErrNegativeWrapWidth) {
@@ -284,6 +321,8 @@ func TestRunRejectsNegativeWrapWidth(t *testing.T) {
 }
 
 func TestRunReadErrorStaysWrapped(t *testing.T) {
+	t.Parallel()
+
 	for _, mode := range []Mode{ModeEncode, ModeDecode} {
 		err := Run(Options{Mode: mode}, failingReader{}, io.Discard)
 
@@ -294,6 +333,8 @@ func TestRunReadErrorStaysWrapped(t *testing.T) {
 }
 
 func TestRunEncodeClosesEncoderAfterReadError(t *testing.T) {
+	t.Parallel()
+
 	var output bytes.Buffer
 
 	input := []byte("partial input")
@@ -309,6 +350,8 @@ func TestRunEncodeClosesEncoderAfterReadError(t *testing.T) {
 }
 
 func TestRunWriteFailuresStayWrapped(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		writer  io.Writer
 		wantErr error
@@ -320,6 +363,8 @@ func TestRunWriteFailuresStayWrapped(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			err := Run(Options{Mode: ModeEncode}, bytes.NewBufferString("M"), test.writer)
 
 			if !errors.Is(err, test.wantErr) || errors.Unwrap(err) == nil {
@@ -330,6 +375,8 @@ func TestRunWriteFailuresStayWrapped(t *testing.T) {
 }
 
 func TestRunDecodeWriteFailuresStayWrapped(t *testing.T) {
+	t.Parallel()
+
 	encoded := bytes.NewBufferString(base84.Encode([]byte("decoded output")))
 
 	err := Run(Options{Mode: ModeDecode}, encoded, shortWriter{})

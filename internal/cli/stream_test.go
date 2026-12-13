@@ -52,6 +52,8 @@ func (reader *observedReader) Read(destination []byte) (int, error) {
 }
 
 func TestRunStreamsAcrossOneByteReads(t *testing.T) {
+	t.Parallel()
+
 	payload := make([]byte, 257)
 	for index := range payload {
 		payload[index] = byte((index*131 + 17) & 0xff)
@@ -86,6 +88,8 @@ func TestRunStreamsAcrossOneByteReads(t *testing.T) {
 }
 
 func TestRunStreamingMatchesCodecAcrossBoundaries(t *testing.T) {
+	t.Parallel()
+
 	payload := make([]byte, 96)
 	for index := range payload {
 		payload[index] = byte((index*131 + 17) & 0xff)
@@ -98,40 +102,49 @@ func TestRunStreamingMatchesCodecAcrossBoundaries(t *testing.T) {
 		}
 
 		for chunkSize := 1; chunkSize <= 17; chunkSize++ {
-			var encoded bytes.Buffer
-
-			err := Run(
-				Options{Mode: ModeEncode},
-				&chunkReader{data: payload[:length], chunkSize: chunkSize},
-				&encoded,
-			)
-			if err != nil {
-				t.Fatalf("Run(encode length %d, chunk %d) returned error: %v", length, chunkSize, err)
-			}
-
-			if got := encoded.String(); got != wantEncoded {
-				t.Fatalf("Run(encode length %d, chunk %d) = %q, want %q", length, chunkSize, got, wantEncoded)
-			}
-
-			var decoded bytes.Buffer
-
-			err = Run(
-				Options{Mode: ModeDecode},
-				&chunkReader{data: encoded.Bytes(), chunkSize: chunkSize},
-				&decoded,
-			)
-			if err != nil {
-				t.Fatalf("Run(decode length %d, chunk %d) returned error: %v", length, chunkSize, err)
-			}
-
-			if got := decoded.Bytes(); !bytes.Equal(got, payload[:length]) {
-				t.Fatalf("Run(decode length %d, chunk %d) = %x, want %x", length, chunkSize, got, payload[:length])
-			}
+			checkStreamRoundTrip(t, payload[:length], wantEncoded, chunkSize)
 		}
+	}
+}
+func checkStreamRoundTrip(t *testing.T, payload []byte, wantEncoded string, chunkSize int) {
+	t.Helper()
+
+	length := len(payload)
+
+	var encoded bytes.Buffer
+
+	err := Run(
+		Options{Mode: ModeEncode},
+		&chunkReader{data: payload, chunkSize: chunkSize},
+		&encoded,
+	)
+	if err != nil {
+		t.Fatalf("Run(encode length %d, chunk %d) returned error: %v", length, chunkSize, err)
+	}
+
+	if got := encoded.String(); got != wantEncoded {
+		t.Fatalf("Run(encode length %d, chunk %d) = %q, want %q", length, chunkSize, got, wantEncoded)
+	}
+
+	var decoded bytes.Buffer
+
+	err = Run(
+		Options{Mode: ModeDecode},
+		&chunkReader{data: encoded.Bytes(), chunkSize: chunkSize},
+		&decoded,
+	)
+	if err != nil {
+		t.Fatalf("Run(decode length %d, chunk %d) returned error: %v", length, chunkSize, err)
+	}
+
+	if got := decoded.Bytes(); !bytes.Equal(got, payload) {
+		t.Fatalf("Run(decode length %d, chunk %d) = %x, want %x", length, chunkSize, got, payload)
 	}
 }
 
 func TestRunWritesBeforeReadingToEOF(t *testing.T) {
+	t.Parallel()
+
 	payload := make([]byte, 128*1024)
 	for index := range payload {
 		payload[index] = byte(index)
@@ -152,6 +165,8 @@ func TestRunWritesBeforeReadingToEOF(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			var output bytes.Buffer
 
 			input := &observedReader{data: test.input, output: &output, read: false}
@@ -165,6 +180,8 @@ func TestRunWritesBeforeReadingToEOF(t *testing.T) {
 }
 
 func TestRunDecodeWritesValidPrefixBeforeError(t *testing.T) {
+	t.Parallel()
+
 	var output bytes.Buffer
 
 	err := Run(Options{Mode: ModeDecode}, bytes.NewBufferString("AAAAA/"), &output)

@@ -5,13 +5,16 @@ import (
 	"testing"
 )
 
+//nolint:gochecknoglobals // Benchmark sinks keep the compiler from discarding results.
 var (
 	benchmarkBytesSink  []byte
 	benchmarkStringSink string
 	benchmarkCountSink  int
 )
 
-var benchmarkPayloadSizes = [...]int{16, 31, 1024, 65536}
+func benchmarkPayloadSizes() [4]int {
+	return [...]int{16, 31, 1024, 65536}
+}
 
 func benchmarkPayload(size int) []byte {
 	payload := make([]byte, size)
@@ -23,7 +26,7 @@ func benchmarkPayload(size int) []byte {
 }
 
 func BenchmarkEncodeAllocate(b *testing.B) {
-	for _, size := range benchmarkPayloadSizes {
+	for _, size := range benchmarkPayloadSizes() {
 		b.Run(strconv.Itoa(size), func(b *testing.B) {
 			payload := benchmarkPayload(size)
 
@@ -42,7 +45,7 @@ func BenchmarkEncodeAllocate(b *testing.B) {
 }
 
 func BenchmarkEncodeReuse(b *testing.B) {
-	for _, size := range benchmarkPayloadSizes {
+	for _, size := range benchmarkPayloadSizes() {
 		b.Run(strconv.Itoa(size), func(b *testing.B) {
 			payload := benchmarkPayload(size)
 			destination := make([]byte, StdEncoding.EncodedLen(size))
@@ -70,7 +73,7 @@ func BenchmarkEncodeReuse(b *testing.B) {
 }
 
 func BenchmarkDecodeAllocate(b *testing.B) {
-	for _, size := range benchmarkPayloadSizes {
+	for _, size := range benchmarkPayloadSizes() {
 		b.Run(strconv.Itoa(size), func(b *testing.B) {
 			payload := benchmarkPayload(size)
 			encoded := StdEncoding.EncodeToString(payload)
@@ -97,7 +100,7 @@ func BenchmarkDecodeAllocate(b *testing.B) {
 }
 
 func BenchmarkDecodeReuse(b *testing.B) {
-	for _, size := range benchmarkPayloadSizes {
+	for _, size := range benchmarkPayloadSizes() {
 		b.Run(strconv.Itoa(size), func(b *testing.B) {
 			payload := benchmarkPayload(size)
 			encoded := []byte(StdEncoding.EncodeToString(payload))

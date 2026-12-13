@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -19,6 +20,7 @@ var (
 
 type inputFileSystem struct {
 	osFileSystem
+
 	input fs.File
 }
 
@@ -30,6 +32,7 @@ func (filesystem inputFileSystem) open(string) (fs.File, error) {
 
 type outputFileSystem struct {
 	osFileSystem
+
 	output io.WriteCloser
 }
 
@@ -70,27 +73,25 @@ func (closeFailingInput) Stat() (fs.FileInfo, error) {
 }
 
 type trackedInput struct {
-	file   *os.File
-	closed bool
-}
+	fs.File
 
-func (input *trackedInput) Read(buffer []byte) (int, error) {
-	return input.file.Read(buffer)
+	closed bool
 }
 
 func (input *trackedInput) Close() error {
 	input.closed = true
 
-	return input.file.Close()
-}
+	err := input.File.Close()
+	if err != nil {
+		return fmt.Errorf("close tracked input: %w", err)
+	}
 
-func (input *trackedInput) Stat() (fs.FileInfo, error) {
-	return input.file.Stat()
+	return nil
 }
 
 type closeFailingOutput struct {
 	writeErr error
-	bytes.Buffer
+	buffer   bytes.Buffer
 }
 
 func (output *closeFailingOutput) Write(value []byte) (int, error) {
@@ -98,7 +99,9 @@ func (output *closeFailingOutput) Write(value []byte) (int, error) {
 		return 0, output.writeErr
 	}
 
-	return output.Buffer.Write(value)
+	written, _ := output.buffer.Write(value)
+
+	return written, nil
 }
 
 func (*closeFailingOutput) Close() error {
@@ -106,8 +109,10 @@ func (*closeFailingOutput) Close() error {
 }
 
 func TestCommandRunReportsInputCloseFailureWhenTransformSucceeds(t *testing.T) {
+	t.Parallel()
+
 	filesystem := inputFileSystem{
-		input: closeFailingInput{Reader: strings.NewReader("Hello, World!")},
+		input: closeFailingInput{Reader: strings.NewReader(helloPlaintext)},
 	}
 
 	var stdout, stderr bytes.Buffer
@@ -119,13 +124,13 @@ func TestCommandRunReportsInputCloseFailureWhenTransformSucceeds(t *testing.T) {
 		files:  filesystem,
 	}
 
-	code := application.run([]string{"input", "-"})
+	code := application.run([]string{inputName, "-"})
 
 	if code != 1 {
 		t.Fatalf("command.run(input close failure) returned %d, want 1", code)
 	}
 
-	if got := stdout.String(); got != "s@Etk'#Qedrxz+hhA\n" {
+	if got := stdout.String(); got != helloEncodedLine {
 		t.Errorf("output before close failure = %q, want transformed output", got)
 	}
 
@@ -138,6 +143,8 @@ func TestCommandRunReportsInputCloseFailureWhenTransformSucceeds(t *testing.T) {
 }
 
 func TestCommandRunReportsOutputCloseFailureWhenTransformSucceeds(t *testing.T) {
+	t.Parallel()
+
 	output := &closeFailingOutput{}
 	filesystem := outputFileSystem{
 		output: output,
@@ -146,19 +153,19 @@ func TestCommandRunReportsOutputCloseFailureWhenTransformSucceeds(t *testing.T) 
 	var stdout, stderr bytes.Buffer
 
 	application := command{
-		stdin:  strings.NewReader("Hello, World!"),
+		stdin:  strings.NewReader(helloPlaintext),
 		stdout: &stdout,
 		stderr: &stderr,
 		files:  filesystem,
 	}
 
-	code := application.run([]string{"-", "output"})
+	code := application.run([]string{"-", outputName})
 
 	if code != 1 {
 		t.Fatalf("command.run(output close failure) returned %d, want 1", code)
 	}
 
-	if got := output.String(); got != "s@Etk'#Qedrxz+hhA\n" {
+	if got := output.buffer.String(); got != helloEncodedLine {
 		t.Errorf("output before close failure = %q, want transformed output", got)
 	}
 
@@ -171,6 +178,8 @@ func TestCommandRunReportsOutputCloseFailureWhenTransformSucceeds(t *testing.T) 
 }
 
 func TestCommandRunPreservesTransformErrorOverOutputCloseFailure(t *testing.T) {
+	t.Parallel()
+
 	output := &closeFailingOutput{writeErr: errTestWrite}
 	filesystem := outputFileSystem{
 		output: output,
@@ -179,13 +188,13 @@ func TestCommandRunPreservesTransformErrorOverOutputCloseFailure(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 
 	application := command{
-		stdin:  strings.NewReader("Hello, World!"),
+		stdin:  strings.NewReader(helloPlaintext),
 		stdout: &stdout,
 		stderr: &stderr,
 		files:  filesystem,
 	}
 
-	code := application.run([]string{"-", "output"})
+	code := application.run([]string{"-", outputName})
 
 	if code != 1 {
 		t.Fatalf("command.run(write failure) returned %d, want 1", code)
@@ -200,14 +209,16 @@ func TestCommandRunPreservesTransformErrorOverOutputCloseFailure(t *testing.T) {
 }
 
 func TestCommandRunClosesInputWhenOutputCreationFails(t *testing.T) {
-	file, err := os.CreateTemp(t.TempDir(), "input")
+	t.Parallel()
+
+	file, err := os.CreateTemp(t.TempDir(), inputName)
 	if err != nil {
 		t.Fatalf("create input fixture: %v", err)
 	}
 
 	t.Cleanup(func() { _ = file.Close() })
 
-	input := &trackedInput{file: file}
+	input := &trackedInput{File: file}
 	filesystem := outputCreationFailureFileSystem{
 		input: input,
 	}
@@ -221,7 +232,7 @@ func TestCommandRunClosesInputWhenOutputCreationFails(t *testing.T) {
 		files:  filesystem,
 	}
 
-	code := application.run([]string{"input", "output"})
+	code := application.run([]string{inputName, outputName})
 
 	if code != 1 {
 		t.Fatalf("command.run(create failure) returned %d, want 1", code)
@@ -233,7 +244,8 @@ func TestCommandRunClosesInputWhenOutputCreationFails(t *testing.T) {
 
 	got := stderr.String()
 
-	hasExpectedErrors := strings.Contains(got, "create output \"output\"") && strings.Contains(got, errTestCreate.Error())
+	hasExpectedErrors := strings.Contains(got, "create output \"output\"") &&
+		strings.Contains(got, errTestCreate.Error())
 	if !hasExpectedErrors {
 		t.Errorf("create failure stderr = %q, want path and creation error", got)
 	}

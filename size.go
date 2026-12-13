@@ -1,11 +1,20 @@
 package base84
 
 const (
+	bitsPerByte     = 8
+	byteMask        = 1<<bitsPerByte - 1
+	wordBits        = 2 * bitsPerByte
+	tripleBits      = 3 * bitsPerByte
 	groupCharacters = 5
-	groupBits       = 31
-	groupMask       = uint64(1<<groupBits - 1)
-	lowWordMask     = uint64(1<<32 - 1)
-	extraBitLimit   = uint64(2034635776)
+	// Largest whole number of bits that fits in each partial Base84 group.
+	oneDigitBits   = 6
+	twoDigitBits   = 12
+	threeDigitBits = 19
+	fourDigitBits  = 25
+	groupBits      = 31
+	groupMask      = uint64(1<<groupBits - 1)
+	lowWordMask    = uint64(1<<32 - 1)
+	extraBitLimit  = uint64(2034635776)
 )
 
 // EncodedLen returns the maximum encoded length for a source length.
@@ -29,17 +38,17 @@ func encodedSizeUpperBound(sourceLength int) int {
 	remainderCharacters := 0
 
 	if remainder > 0 {
-		groups := (8*remainder - 1) / groupBits
-		tailBits := uint(8*remainder - groupBits*groups)
+		groups := (bitsPerByte*remainder - 1) / groupBits
+		tailBits := uint(bitsPerByte*remainder - groupBits*groups)
 		remainderCharacters = groups*groupCharacters + tailCharacterCount(tailBits)
 	}
 
 	maximumInt := int(^uint(0) >> 1)
-	if fullPeriods > (maximumInt-remainderCharacters)/40 {
+	if fullPeriods > (maximumInt-remainderCharacters)/(bitsPerByte*groupCharacters) {
 		return maximumInt
 	}
 
-	return fullPeriods*40 + remainderCharacters
+	return fullPeriods*(bitsPerByte*groupCharacters) + remainderCharacters
 }
 
 func decodedSizeUpperBound(encodedLength int) int {
@@ -47,9 +56,9 @@ func decodedSizeUpperBound(encodedLength int) int {
 		return 0
 	}
 
-	chunkBits := [...]int{0, 6, 12, 19, 25}
+	chunkBits := [...]int{0, oneDigitBits, twoDigitBits, threeDigitBits, fourDigitBits}
 
-	return encodedLength/groupCharacters*4 + chunkBits[encodedLength%groupCharacters]/8
+	return encodedLength/groupCharacters*4 + chunkBits[encodedLength%groupCharacters]/bitsPerByte
 }
 
 func groupBitCount(value uint64) uint {
@@ -65,8 +74,8 @@ func tailBitCount(characters int, pendingBits uint, value uint64) (uint, error) 
 	if characters == 1 && pendingBits == 1 {
 		bits = 7
 	} else {
-		for candidate := uint(1); candidate <= 25; candidate++ {
-			paddingBits := (8 - candidate%8) % 8
+		for candidate := uint(1); candidate <= fourDigitBits; candidate++ {
+			paddingBits := (bitsPerByte - candidate%bitsPerByte) % bitsPerByte
 			if tailCharacterCount(candidate) == characters && paddingBits == pendingBits {
 				bits = candidate
 
@@ -87,18 +96,13 @@ func tailBitCount(characters int, pendingBits uint, value uint64) (uint, error) 
 }
 
 func tailCharacterCount(bits uint) int {
-	switch {
-	case bits <= 6:
-		return 1
-	case bits <= 12:
-		return 2
-	case bits <= 19:
-		return 3
-	case bits <= 25:
-		return 4
-	default:
-		return 5
+	for index, limit := range [...]uint{oneDigitBits, twoDigitBits, threeDigitBits, fourDigitBits} {
+		if bits <= limit {
+			return index + 1
+		}
 	}
+
+	return groupCharacters
 }
 
 func fitsOneCharacter(bits uint, value uint64) bool {

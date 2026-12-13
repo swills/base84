@@ -8,99 +8,110 @@ import (
 	"testing"
 )
 
+type runFileOperandsCase struct {
+	name       string
+	operands   func(string, string) []string
+	stdin      string
+	wantStdout string
+	wantFile   string
+}
+
 func TestRunFileOperands(t *testing.T) {
-	tests := []struct {
-		name       string
-		operands   func(string, string) []string
-		stdin      string
-		wantStdout string
-		wantFile   string
-	}{
+	t.Parallel()
+
+	tests := []runFileOperandsCase{
 		{
 			name:       "zero operands use standard streams",
 			operands:   func(_, _ string) []string { return nil },
-			stdin:      "Hello, World!",
-			wantStdout: "s@Etk'#Qedrxz+hhA\n",
+			stdin:      helloPlaintext,
+			wantStdout: helloEncodedLine,
 		},
 		{
 			name:       "one dash uses standard streams",
 			operands:   func(_, _ string) []string { return []string{"-"} },
-			stdin:      "Hello, World!",
-			wantStdout: "s@Etk'#Qedrxz+hhA\n",
+			stdin:      helloPlaintext,
+			wantStdout: helloEncodedLine,
 		},
 		{
 			name:       "one file reads file and writes stdout",
 			operands:   func(input, _ string) []string { return []string{input} },
-			stdin:      "ignored",
-			wantStdout: "s@Etk'#Qedrxz+hhA\n",
+			stdin:      ignoredArgument,
+			wantStdout: helloEncodedLine,
 		},
 		{
 			name:     "dash input writes output file",
 			operands: func(_, output string) []string { return []string{"-", output} },
-			stdin:    "Hello, World!",
-			wantFile: "s@Etk'#Qedrxz+hhA\n",
+			stdin:    helloPlaintext,
+			wantFile: helloEncodedLine,
 		},
 		{
 			name:       "file input and dash output",
 			operands:   func(input, _ string) []string { return []string{input, "-"} },
-			stdin:      "ignored",
-			wantStdout: "s@Etk'#Qedrxz+hhA\n",
+			stdin:      ignoredArgument,
+			wantStdout: helloEncodedLine,
 		},
 		{
 			name:     "file input and file output",
 			operands: func(input, output string) []string { return []string{input, output} },
-			stdin:    "ignored",
-			wantFile: "s@Etk'#Qedrxz+hhA\n",
+			stdin:    ignoredArgument,
+			wantFile: helloEncodedLine,
 		},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			directory := t.TempDir()
-			inputPath := filepath.Join(directory, "input")
-			outputPath := filepath.Join(directory, "output")
+			t.Parallel()
 
-			err := os.WriteFile(inputPath, []byte("Hello, World!"), 0o600)
-			if err != nil {
-				t.Fatalf("write input fixture: %v", err)
-			}
-
-			if test.wantFile != "" {
-				err = os.WriteFile(outputPath, []byte("stale output that must be truncated"), 0o600)
-				if err != nil {
-					t.Fatalf("write output fixture: %v", err)
-				}
-			}
-
-			var stdout, stderr bytes.Buffer
-
-			code := run(test.operands(inputPath, outputPath), strings.NewReader(test.stdin), &stdout, &stderr)
-
-			if code != 0 {
-				t.Fatalf("run(file operands) returned %d, want 0; stderr = %q", code, stderr.String())
-			}
-
-			if got := stdout.String(); got != test.wantStdout {
-				t.Errorf("stdout = %q, want %q", got, test.wantStdout)
-			}
-
-			if test.wantFile != "" {
-				got, err := os.ReadFile(outputPath)
-				if err != nil {
-					t.Fatalf("read output: %v", err)
-				}
-
-				if string(got) != test.wantFile {
-					t.Errorf("output file = %q, want %q", got, test.wantFile)
-				}
-			}
+			test.run(t)
 		})
 	}
 }
 
-func TestRunRoundTripsThroughFiles(t *testing.T) {
+func (test runFileOperandsCase) run(t *testing.T) {
+	t.Helper()
+
 	directory := t.TempDir()
-	inputPath := filepath.Join(directory, "input")
+	inputPath := filepath.Join(directory, inputName)
+	outputPath := filepath.Join(directory, outputName)
+
+	err := os.WriteFile(inputPath, []byte(helloPlaintext), 0o600)
+	if err != nil {
+		t.Fatalf("write input fixture: %v", err)
+	}
+
+	if test.wantFile != "" {
+		err = os.WriteFile(outputPath, []byte("stale output that must be truncated"), 0o600)
+		if err != nil {
+			t.Fatalf("write output fixture: %v", err)
+		}
+	}
+
+	var stdout, stderr bytes.Buffer
+
+	code := run(test.operands(inputPath, outputPath), strings.NewReader(test.stdin), &stdout, &stderr)
+
+	if code != 0 {
+		t.Fatalf("run(file operands) returned %d, want 0; stderr = %q", code, stderr.String())
+	}
+
+	if got := stdout.String(); got != test.wantStdout {
+		t.Errorf("stdout = %q, want %q", got, test.wantStdout)
+	}
+
+	if test.wantFile != "" {
+		got := readFixture(t, directory, outputName)
+
+		if string(got) != test.wantFile {
+			t.Errorf("output file = %q, want %q", got, test.wantFile)
+		}
+	}
+}
+
+func TestRunRoundTripsThroughFiles(t *testing.T) {
+	t.Parallel()
+
+	directory := t.TempDir()
+	inputPath := filepath.Join(directory, inputName)
 	encodedPath := filepath.Join(directory, "encoded")
 	decodedPath := filepath.Join(directory, "decoded")
 
@@ -113,17 +124,14 @@ func TestRunRoundTripsThroughFiles(t *testing.T) {
 
 	var stdout, stderr bytes.Buffer
 
-	encodeCode := run([]string{inputPath, encodedPath}, strings.NewReader("ignored"), &stdout, &stderr)
-	decodeCode := run([]string{"-d", encodedPath, decodedPath}, strings.NewReader("ignored"), &stdout, &stderr)
+	encodeCode := run([]string{inputPath, encodedPath}, strings.NewReader(ignoredArgument), &stdout, &stderr)
+	decodeCode := run([]string{"-d", encodedPath, decodedPath}, strings.NewReader(ignoredArgument), &stdout, &stderr)
 
 	if encodeCode != 0 || decodeCode != 0 {
 		t.Fatalf("round trip exit codes = (%d, %d), want (0, 0); stderr = %q", encodeCode, decodeCode, stderr.String())
 	}
 
-	got, err := os.ReadFile(decodedPath)
-	if err != nil {
-		t.Fatalf("read decoded output: %v", err)
-	}
+	got := readFixture(t, directory, "decoded")
 
 	if !bytes.Equal(got, want) {
 		t.Errorf("decoded output = %x, want %x", got, want)
@@ -131,11 +139,13 @@ func TestRunRoundTripsThroughFiles(t *testing.T) {
 }
 
 func TestRunReportsFileFailures(t *testing.T) {
+	t.Parallel()
+
 	directory := t.TempDir()
 
-	inputPath := filepath.Join(directory, "input")
+	inputPath := filepath.Join(directory, inputName)
 
-	err := os.WriteFile(inputPath, []byte("input"), 0o600)
+	err := os.WriteFile(inputPath, []byte(inputName), 0o600)
 	if err != nil {
 		t.Fatalf("write input fixture: %v", err)
 	}
@@ -152,13 +162,15 @@ func TestRunReportsFileFailures(t *testing.T) {
 		},
 		{
 			name:        "output creation failure",
-			args:        []string{inputPath, filepath.Join(directory, "missing", "output")},
+			args:        []string{inputPath, filepath.Join(directory, "missing", outputName)},
 			wantContext: "create output",
 		},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			var stdout, stderr bytes.Buffer
 
 			code := run(test.args, strings.NewReader("unused"), &stdout, &stderr)
@@ -179,9 +191,11 @@ func TestRunReportsFileFailures(t *testing.T) {
 }
 
 func TestRunRejectsSameInputAndOutputFile(t *testing.T) {
+	t.Parallel()
+
 	directory := t.TempDir()
 
-	inputPath := filepath.Join(directory, "input")
+	inputPath := filepath.Join(directory, inputName)
 
 	err := os.WriteFile(inputPath, []byte("must remain intact"), 0o600)
 	if err != nil {
@@ -204,6 +218,8 @@ func TestRunRejectsSameInputAndOutputFile(t *testing.T) {
 
 	for _, outputPath := range []string{inputPath, hardlinkPath, symlinkPath} {
 		t.Run(filepath.Base(outputPath), func(t *testing.T) {
+			t.Parallel()
+
 			var stdout, stderr bytes.Buffer
 
 			code := run([]string{inputPath, outputPath}, strings.NewReader("unused"), &stdout, &stderr)
@@ -216,10 +232,7 @@ func TestRunRejectsSameInputAndOutputFile(t *testing.T) {
 				t.Errorf("same-file stderr = %q, want same-file context", got)
 			}
 
-			got, err := os.ReadFile(inputPath)
-			if err != nil {
-				t.Fatalf("read preserved input: %v", err)
-			}
+			got := readFixture(t, directory, inputName)
 
 			if string(got) != "must remain intact" {
 				t.Errorf("input after rejection = %q, want original contents", got)
@@ -229,10 +242,12 @@ func TestRunRejectsSameInputAndOutputFile(t *testing.T) {
 }
 
 func TestRunRejectsSameFileThroughSymlinkComponentAndParent(t *testing.T) {
+	t.Parallel()
+
 	directory := t.TempDir()
-	lexicalInputPath := filepath.Join(directory, "input")
+	lexicalInputPath := filepath.Join(directory, inputName)
 	resolvedDirectory := filepath.Join(directory, "resolved")
-	resolvedInputPath := filepath.Join(resolvedDirectory, "input")
+	resolvedInputPath := filepath.Join(resolvedDirectory, inputName)
 
 	err := os.MkdirAll(filepath.Join(resolvedDirectory, "child"), 0o700)
 	if err != nil {
@@ -254,7 +269,7 @@ func TestRunRejectsSameFileThroughSymlinkComponentAndParent(t *testing.T) {
 	}
 
 	// Keep ".." after the symlink component so the kernel resolves it.
-	operand := strings.Join([]string{linkPath, "..", "input"}, string(os.PathSeparator))
+	operand := strings.Join([]string{linkPath, "..", inputName}, string(os.PathSeparator))
 
 	var stdout, stderr bytes.Buffer
 
@@ -268,14 +283,29 @@ func TestRunRejectsSameFileThroughSymlinkComponentAndParent(t *testing.T) {
 		t.Errorf("same-file stderr = %q, want same-file context", got)
 	}
 
-	for _, path := range []string{lexicalInputPath, resolvedInputPath} {
-		got, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatalf("read preserved input %q: %v", path, err)
-		}
+	for _, path := range []string{inputName, filepath.Join("resolved", inputName)} {
+		got := readFixture(t, directory, path)
 
 		if string(got) != "must remain intact" {
 			t.Errorf("input %q after rejection = %q, want original contents", path, got)
 		}
 	}
+}
+
+func readFixture(t *testing.T, directory, name string) []byte {
+	t.Helper()
+
+	root, err := os.OpenRoot(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = root.Close() })
+
+	data, err := root.ReadFile(name)
+	if err != nil {
+		t.Fatalf("read %q: %v", name, err)
+	}
+
+	return data
 }
